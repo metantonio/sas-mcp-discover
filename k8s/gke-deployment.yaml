@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meal-pricing-mcp
+  labels:
+    app: meal-pricing-mcp
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: meal-pricing-mcp
+  template:
+    metadata:
+      labels:
+        app: meal-pricing-mcp
+    spec:
+      # Optional: bind a GKE Workload Identity ServiceAccount for keyless BigQuery access
+      # serviceAccountName: meal-pricing-bq-sa
+      containers:
+        - name: meal-pricing-mcp
+          # Replace with your Artifact Registry image:
+          # e.g. us-central1-docker.pkg.dev/<PROJECT_ID>/analytics/meal-pricing-mcp:2.0.0
+          image: meal-pricing-mcp:2.0.0
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: MCP_HOST
+              value: "0.0.0.0"
+            - name: MCP_PORT
+              value: "8000"
+            - name: MCP_TRANSPORT
+              value: "streamable-http"
+            - name: MCP_STATELESS
+              value: "true"
+            - name: DEFAULT_MARKET
+              value: "US"
+            - name: DEMO_MODE
+              value: "true"
+            # Set GOOGLE_CLOUD_PROJECT when connecting to live BigQuery
+            # - name: GOOGLE_CLOUD_PROJECT
+            #   value: "your-gcp-project-id"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: meal-pricing-mcp
+  labels:
+    app: meal-pricing-mcp
+spec:
+  type: ClusterIP
+  selector:
+    app: meal-pricing-mcp
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000

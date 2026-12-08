@@ -82,6 +82,12 @@ if exist skills (
     echo Agent skills copied to dist\skills\.
 )
 
+if exist formulas (
+    if not exist dist\formulas mkdir dist\formulas
+    xcopy /e /i /y formulas dist\formulas >nul
+    echo Calculation formulas copied to dist\formulas\.
+)
+
 echo.
 echo ========================================================
 echo   BUILD SUCCESSFUL: dist\SASAgent.exe

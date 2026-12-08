@@ -12,6 +12,7 @@ from pii_manager import PIIVault
 from session_manager import SessionManager
 from demo_mcp import get_demo_mcp_tools, execute_demo_tool
 from market_skills import MarketRulesManager, SkillsManager
+from formula_manager import FormulaManager
 from meal_pricing import MealPricingEngine
 from data_sources import PlatformToolsRegistry
 from excel_bridge import (
@@ -49,10 +50,11 @@ class App:
         # Apply crisp modern flat theme
         apply_modern_theme(self.root)
 
-        # Market Rules, Skills, Meal Pricing Engine & Multi-Source Registry
+        # Market Rules, Skills, Formula Engine, Meal Pricing & Multi-Source Registry
         self.market_mgr = MarketRulesManager()
         self.skills_mgr = SkillsManager()
-        self.pricing_engine = MealPricingEngine(self.market_mgr)
+        self.formula_mgr = FormulaManager()
+        self.pricing_engine = MealPricingEngine(self.market_mgr, self.formula_mgr)
         self.active_market = self.cfg.get("active_market", "US")
         self.cfg["active_market"] = self.active_market
         self.platform_registry = PlatformToolsRegistry(
@@ -1035,6 +1037,114 @@ class App:
         ttk.Button(sk_bar, text="↻ Reload Skills", style="Secondary.TButton", command=self._refresh_skills_table).pack(side="left")
         self._refresh_skills_table()
 
+        # Sub-Tab D: Calculation Formulas & Version History (Rollback)
+        tab_fm = tk.Frame(nb, bg=COLORS["bg_canvas"], padx=12, pady=12)
+        nb.add(tab_fm, text="  Calculation Formulas  ")
+
+        fm_top = create_card(
+            tab_fm,
+            padding=14,
+            title="Editable Calculation Equations (with Safe Validation)",
+            subtitle="Customize pricing, tax, or supply-shock formulas for your team. Every save creates a new version so you can roll back anytime.",
+        )
+        fm_top[0].pack(fill="x", pady=(0, 12))
+        fm_in = fm_top[1]
+
+        sel_row = tk.Frame(fm_in, bg=COLORS["bg_card"])
+        sel_row.pack(fill="x", pady=(0, 8))
+        tk.Label(sel_row, text="Equation:", bg=COLORS["bg_card"], fg=COLORS["text_secondary"], font=FONTS["small_bold"]).pack(side="left", padx=(0, 6))
+        self.formula_key_var = tk.StringVar(value=self.formula_mgr.list_formula_keys()[0])
+        self.formula_key_combo = ttk.Combobox(
+            sel_row,
+            textvariable=self.formula_key_var,
+            values=self.formula_mgr.list_formula_keys(),
+            state="readonly",
+            width=26,
+        )
+        self.formula_key_combo.pack(side="left", padx=(0, 12))
+        self.formula_key_combo.bind("<<ComboboxSelected>>", lambda _: self._load_formula_into_editor())
+
+        self.lbl_formula_ver = tk.Label(
+            sel_row,
+            text=f"Active Version: {self.formula_mgr.get_active_version_id()}",
+            bg=COLORS["primary_soft"],
+            fg=COLORS["primary"],
+            font=FONTS["small_bold"],
+            padx=10,
+            pady=3,
+        )
+        self.lbl_formula_ver.pack(side="right")
+
+        self.lbl_formula_desc = tk.Label(fm_in, text="", bg=COLORS["bg_card"], fg=COLORS["text_secondary"], font=FONTS["small"], anchor="w")
+        self.lbl_formula_desc.pack(fill="x", pady=(0, 2))
+
+        self.lbl_formula_vars = tk.Label(fm_in, text="", bg=COLORS["bg_card"], fg=COLORS["text_muted"], font=FONTS["caption"], anchor="w")
+        self.lbl_formula_vars.pack(fill="x", pady=(0, 8))
+
+        self.formula_expr_text = tk.Text(
+            fm_in,
+            height=3,
+            wrap="word",
+            font=FONTS["mono"],
+            bg=COLORS["bg_subtle"],
+            fg=COLORS["text_primary"],
+            relief="flat",
+            highlightbackground=COLORS["border_strong"],
+            highlightthickness=1,
+            padx=10,
+            pady=8,
+        )
+        self.formula_expr_text.pack(fill="x", pady=(0, 8))
+
+        action_row = tk.Frame(fm_in, bg=COLORS["bg_card"])
+        action_row.pack(fill="x")
+        tk.Label(action_row, text="Version Note:", bg=COLORS["bg_card"], fg=COLORS["text_secondary"], font=FONTS["small_bold"]).pack(side="left", padx=(0, 6))
+        self.formula_note_var = tk.StringVar(value="")
+        ttk.Entry(action_row, textvariable=self.formula_note_var, width=32).pack(side="left", padx=(0, 10))
+        ttk.Button(action_row, text="🧪 Test Formula", style="Secondary.TButton", command=self._test_formula_in_editor).pack(side="left", padx=(0, 6))
+        ttk.Button(action_row, text="💾 Save New Version", style="Primary.TButton", command=self._save_formula_new_version).pack(side="left", padx=(0, 6))
+        ttk.Button(action_row, text="📖 Variables & Flow Map", style="Secondary.TButton", command=self._show_formula_reference_dialog).pack(side="right")
+
+        self.lbl_formula_test = tk.Label(
+            fm_in,
+            text="",
+            bg=COLORS["bg_card"],
+            fg=COLORS["success_fg"],
+            font=FONTS["caption"],
+            anchor="w",
+            justify="left",
+            wraplength=820,
+        )
+        self.lbl_formula_test.pack(fill="x", pady=(6, 0))
+
+        # Version History & Rollback Card
+        vh_card, vh_in = create_card(
+            tab_fm,
+            padding=14,
+            title="Version History & One-Click Rollback",
+            subtitle="Made a mistake? Select any previous version below and click Restore to revert immediately.",
+        )
+        vh_card.pack(fill="both", expand=True)
+
+        self.tv_formula_versions = ttk.Treeview(vh_in, columns=("ts", "status", "note"), show="tree headings", height=6)
+        self.tv_formula_versions.heading("#0", text="Version")
+        self.tv_formula_versions.column("#0", width=90)
+        self.tv_formula_versions.heading("ts", text="Saved At")
+        self.tv_formula_versions.column("ts", width=155)
+        self.tv_formula_versions.heading("status", text="Status")
+        self.tv_formula_versions.column("status", width=95, anchor="center")
+        self.tv_formula_versions.heading("note", text="Change Note")
+        self.tv_formula_versions.column("note", width=380)
+        self.tv_formula_versions.pack(fill="both", expand=True, pady=(0, 10))
+
+        vh_bar = tk.Frame(vh_in, bg=COLORS["bg_card"])
+        vh_bar.pack(fill="x")
+        ttk.Button(vh_bar, text="↩ Restore Selected Version", style="Primary.TButton", command=self._restore_selected_formula_version).pack(side="left", padx=(0, 8))
+        ttk.Button(vh_bar, text="🔄 Reset to Factory Defaults", style="Secondary.TButton", command=self._reset_formulas_to_factory).pack(side="left")
+
+        self._load_formula_into_editor()
+        self._refresh_formula_versions_table()
+
     # -------------------------------------------------------------
     # Unified Platform Helpers
     # -------------------------------------------------------------
@@ -1528,6 +1638,187 @@ class App:
         self.skills_mgr.set_skill_enabled(sid, not bool(sk.get("enabled", True)))
         self._refresh_skills_table()
         self._sync_agent_system_prompt()
+
+    def _load_formula_into_editor(self):
+        key = self.formula_key_var.get().strip()
+        meta = self.formula_mgr.get_formula_metadata(key)
+        self.lbl_formula_ver.config(text=f"Active Version: {self.formula_mgr.get_active_version_id()}")
+        self.lbl_formula_desc.config(text=f"{meta['label']} — {meta['description']}")
+        self.lbl_formula_vars.config(
+            text=(
+                f"Syntax: Python math expression (e.g. a * b, x if cond else y)   |   "
+                f"Functions: min, max, abs, round, round_inc, floor, ceil\n"
+                f"Variables: {', '.join(meta['variables'])}"
+            ),
+            justify="left",
+        )
+        self.formula_expr_text.delete("1.0", "end")
+        self.formula_expr_text.insert("1.0", meta["current_expression"])
+        self.lbl_formula_test.config(text="", fg=COLORS["text_secondary"])
+
+    def _refresh_formula_versions_table(self):
+        for item in self.tv_formula_versions.get_children():
+            self.tv_formula_versions.delete(item)
+        for v in self.formula_mgr.list_versions():
+            vid = v["version_id"]
+            st = "✓ ACTIVE" if v.get("is_active") else ""
+            self.tv_formula_versions.insert("", "end", iid=vid, text=vid, values=(v.get("timestamp", ""), st, v.get("note", "")))
+
+    def _test_formula_in_editor(self):
+        key = self.formula_key_var.get().strip()
+        expr = self.formula_expr_text.get("1.0", "end-1c").strip()
+        ok, msg, _ = self.formula_mgr.test_expression(key, expr)
+        self.lbl_formula_test.config(
+            text=f"{'✓ ' if ok else '✗ '}{msg}",
+            fg=COLORS["success_fg"] if ok else COLORS["danger_fg"],
+        )
+
+    def _save_formula_new_version(self):
+        key = self.formula_key_var.get().strip()
+        expr = self.formula_expr_text.get("1.0", "end-1c").strip()
+        note = self.formula_note_var.get().strip() or f"Updated {key}"
+        try:
+            entry = self.formula_mgr.save_new_version({key: expr}, note=note)
+            self.formula_note_var.set("")
+            self._load_formula_into_editor()
+            self._refresh_formula_versions_table()
+            self._run_single_meal_decompose()
+            self.lbl_formula_test.config(
+                text=f"✓ Saved & activated {entry['version_id']}! Meal Pricing dashboard recalculated.",
+                fg=COLORS["success_fg"],
+            )
+        except Exception as e:
+            self.lbl_formula_test.config(text=f"✗ {e}", fg=COLORS["danger_fg"])
+            messagebox.showerror("Formula Validation Error", str(e))
+
+    def _restore_selected_formula_version(self):
+        sel = self.tv_formula_versions.selection()
+        if not sel:
+            messagebox.showinfo("Select Version", "Select a version from the Version History table first.")
+            return
+        vid = sel[0]
+        try:
+            v = self.formula_mgr.restore_version(vid)
+            self._load_formula_into_editor()
+            self._refresh_formula_versions_table()
+            self._run_single_meal_decompose()
+            messagebox.showinfo("Version Restored", f"Restored equation version '{v['version_id']}' ({v.get('note', '')}).\nAll calculations updated.")
+        except Exception as e:
+            messagebox.showerror("Restore Error", str(e))
+
+    def _reset_formulas_to_factory(self):
+        if not messagebox.askyesno("Reset Formulas", "Reset all calculation equations to Factory Defaults? (Your previous versions remain saved in history)."):
+            return
+        entry = self.formula_mgr.reset_to_factory_defaults()
+        self._load_formula_into_editor()
+        self._refresh_formula_versions_table()
+        self._run_single_meal_decompose()
+        messagebox.showinfo("Reset Complete", f"Factory defaults restored as {entry['version_id']}.")
+
+    def _show_formula_reference_dialog(self):
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Formula Variables & Calculation Flow Map")
+        dlg.geometry("900x640")
+        dlg.configure(bg=COLORS["bg_canvas"])
+        dlg.transient(self.root)
+
+        wrap = tk.Frame(dlg, bg=COLORS["bg_canvas"], padx=18, pady=14)
+        wrap.pack(fill="both", expand=True)
+
+        card, inner = create_card(
+            wrap,
+            padding=14,
+            title="📖 Formula Reference: Available Variables & Pipeline Flow Map",
+            subtitle="See every variable available for equations, where each formula is evaluated today, and where to plug in new equations.",
+        )
+        card.pack(fill="both", expand=True)
+
+        ref_text = """================================================================================
+1. CALCULATION PIPELINE — WHERE EACH EQUATION IS USED TODAY
+================================================================================
+
+  [Meal Pricing & Excel]  --->  meal_pricing.py :: decompose_meal()
+      ├── Allocation (proportional)  --->  Formula 1: derived_proportional
+      ├── Exact 0.00 Reconciliation  --->  residual absorbed by main entrée
+      └── meal_pricing.py :: _compute_tax_split()
+            ├── tax_mode == inclusive (UK, ES, DE)  --->  Formula 2: tax_net_inclusive
+            └── tax_mode == exclusive (US)          --->  Formula 3: tax_gross_exclusive
+
+  [Supply Chain What-If]  --->  meal_pricing.py :: simulate_supply_disruption()
+      ├── scenario == cost_shock  --->  Formula 4: supply_cost_shock_price
+      └── scenario == outage      --->  Formula 5: supply_outage_rev_risk
+
+================================================================================
+2. COMPLETE VARIABLE CATALOG (BY EQUATION CONTEXT)
+================================================================================
+
+  A) derived_proportional  (Meal Pricing -> proportional item price derivation)
+     • alacarte_price      (float) : Item extended à la carte price (unit * qty)
+     • total_alacarte      (float) : Sum of à la carte prices of all items in meal
+     • bundle_price        (float) : Target meal bundle price in market currency
+     • qty                 (int)   : Quantity of this item in the meal package
+     • tax_rate            (float) : Active market tax rate (e.g. 0.10 = 10%)
+     • rounding_increment  (float) : Market rounding step (0.01 or 0.05)
+     • item_count          (int)   : Number of component items in the meal
+
+  B) tax_net_inclusive / tax_gross_exclusive  (Tax Split per item)
+     • derived_price       (float) : Reconciled derived item price
+     • tax_rate            (float) : Active market tax rate (decimal)
+     • rounding_increment  (float) : Market rounding step
+
+  C) supply_cost_shock_price  (Supply Disruption -> cost_shock recommended price)
+     • bundle_price        (float) : Current meal bundle price
+     • cost_delta          (float) : Incremental supplier cost per meal
+     • tax_rate            (float) : Active market tax rate (decimal)
+     • is_tax_inclusive    (0 / 1) : 1 = tax-inclusive (UK/ES/DE), 0 = exclusive (US)
+     • rounding_increment  (float) : Market rounding step
+     • net_price           (float) : Current net (ex-tax) meal revenue
+
+  D) supply_outage_rev_risk  (Supply Disruption -> outage weekly revenue at risk)
+     • weekly_units        (int)   : Estimated weekly unit volume for the meal
+     • net_price           (float) : Current net (ex-tax) meal revenue
+     • is_critical         (0 / 1) : 1 = blocks meal (potatoes), 0 = removable (tomato)
+     • ingredient_cost     (float) : Cost of the missing ingredient in one meal
+     • bundle_price        (float) : Current meal bundle price
+
+  E) ALLOWED OPERATORS & SAFE FUNCTIONS (ALL EQUATIONS)
+     • Operators : +  -  *  /  //  %  **  <  <=  >  >=  ==  !=  and  or  not
+     • Condition : value_if_true if condition else value_if_false
+     • Functions : min(), max(), abs(), round(x, n), round_inc(x, step), floor(), ceil()
+
+================================================================================
+3. WHERE TO ADD A BRAND-NEW EQUATION
+================================================================================
+
+  Step 1: Register key, expression, variables & sample_context in:
+          formula_manager.py  ->  FACTORY_FORMULAS
+
+  Step 2: Call self.formula_mgr.evaluate("your_new_key", { ... }) inside:
+          meal_pricing.py     ->  decompose_meal() / _compute_tax_split() / simulate_supply_disruption()
+
+  Result: The new equation automatically appears in this UI editor with
+          dry-run testing, version history, and 1-click rollback!
+"""
+        sc = ttk.Scrollbar(inner, orient="vertical")
+        txt = tk.Text(
+            inner,
+            wrap="none",
+            font=FONTS["mono"],
+            bg=COLORS["bg_subtle"],
+            fg=COLORS["text_primary"],
+            relief="flat",
+            bd=0,
+            padx=12,
+            pady=10,
+            yscrollcommand=sc.set,
+        )
+        sc.config(command=txt.yview)
+        txt.insert("1.0", ref_text.strip())
+        txt.configure(state="disabled")
+        txt.pack(side="left", fill="both", expand=True)
+        sc.pack(side="right", fill="y")
+
+        ttk.Button(wrap, text="Close", style="Secondary.TButton", command=dlg.destroy).pack(side="right", pady=(10, 0))
 
     def _refresh_sources_table(self):
         for item in self.tv_sources.get_children():

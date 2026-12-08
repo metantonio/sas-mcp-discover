@@ -130,7 +130,7 @@ def extract_text(result):
                 parts.append(str(c))
 
     structured = getattr(result, "structured_content", None)
-    if structured:
+    if structured and not parts:
         try:
             parts.append(json.dumps(structured, indent=2, ensure_ascii=False))
         except Exception:

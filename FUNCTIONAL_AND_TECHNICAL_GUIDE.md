@@ -186,6 +186,116 @@ Runs `decompose_meal` for the same meal and size across `US`, `UK`, `ES`, and `D
 
 ---
 
+### E. Editable Calculation Formulas, Complete Variable Catalog & Flow Diagram
+
+Users can edit the live mathematical equations directly in the app (**`⚙️ Setup & Sources → Calculation Formulas`**) with safe AST validation, dry-run testing, and **1-click version rollback** (`formulas/versions.json` managed by [formula_manager.py](file:///c:/Repositorios/sas-mcp-http/formula_manager.py)).
+
+#### 1. Visual Flow Diagram: Where Each Equation Runs Today (and Where New Ones Plug In)
+
+```mermaid
+flowchart TD
+    UI["User / Excel / AI Agent Request"] --> Router{"Calculation Pipeline"}
+
+    Router -->|"Meal Pricing & Excel"| DM["meal_pricing.py :: decompose_meal()"]
+    DM -->|"Method = proportional"| EQ1["Formula 1: derived_proportional"]
+    DM -->|"Method = fixed_side_drink / discount_cap"| Builtin["Market Rule Allocation"]
+    EQ1 --> Recon["Rounding & Exact 0.00 Reconciliation"]
+    Builtin --> Recon
+    Recon --> Tax["meal_pricing.py :: _compute_tax_split()"]
+    Tax -->|"tax_mode == inclusive (UK, ES, DE)"| EQ2["Formula 2: tax_net_inclusive"]
+    Tax -->|"tax_mode == exclusive (US)"| EQ3["Formula 3: tax_gross_exclusive"]
+    EQ2 --> Out1["Output: Item Breakdown + Excel + API"]
+    EQ3 --> Out1
+
+    Router -->|"Supply Disruption What-If"| SD["meal_pricing.py :: simulate_supply_disruption()"]
+    SD -->|"scenario == outage"| EQ5["Formula 5: supply_outage_rev_risk"]
+    SD -->|"scenario == cost_shock"| EQ4["Formula 4: supply_cost_shock_price"]
+    EQ5 --> Out2["Output: Supply Risk & Mitigation Report"]
+    EQ4 --> Out2
+
+    NewEQ["NEW CUSTOM EQUATION (e.g. promo_margin_floor)"] -.->|"1. Register in FACTORY_FORMULAS (formula_manager.py)"| FM["FormulaManager (Auto UI + Versioning + Rollback)"]
+    FM -.->|"2. Call self.formula_mgr.evaluate('my_key', ctx)"| DM
+    FM -.->|"or plug into"| SD
+```
+
+#### 2. Complete Variable Catalog (All Variables Available Across the App)
+
+##### A. Meal Price Derivation Variables (`derived_proportional`)
+| Variable | Type | Example | Meaning |
+|---|---|---|---|
+| `alacarte_price` | `float` | `5.89` | Extended à la carte price for the current component (`unit_price * qty`) in market currency. |
+| `total_alacarte` | `float` | `11.37` | Sum of à la carte prices of all items in the meal package. |
+| `bundle_price` | `float` | `9.89` | Target meal bundle price (market catalog price + size upcharge, or user override). |
+| `qty` | `int` | `1` | Quantity of this component inside the meal package. |
+| `tax_rate` | `float` | `0.0825` | Active market tax rate as a decimal (`0.10` = 10%, `0.20` = 20%). |
+| `rounding_increment` | `float` | `0.01` | Active market rounding step (`0.01` for US/UK/DE, `0.05` for ES). |
+| `item_count` | `int` | `3` | Total number of component lines in the meal package. |
+
+##### B. Tax Split Variables (`tax_net_inclusive`, `tax_gross_exclusive`)
+| Variable | Type | Example | Meaning |
+|---|---|---|---|
+| `derived_price` | `float` | `5.10` | The reconciled derived item price before tax split. |
+| `tax_rate` | `float` | `0.10` | Active market VAT / IVA / MwSt / Sales Tax rate as a decimal. |
+| `rounding_increment` | `float` | `0.05` | Active market rounding step. |
+
+##### C. Supply Cost Shock Variables (`supply_cost_shock_price`)
+| Variable | Type | Example | Meaning |
+|---|---|---|---|
+| `bundle_price` | `float` | `9.85` | Current market bundle price of the affected meal. |
+| `cost_delta` | `float` | `0.20` | Incremental supplier cost per meal caused by the ingredient price shock. |
+| `tax_rate` | `float` | `0.10` | Active market tax rate as a decimal. |
+| `is_tax_inclusive` | `int` (`0`/`1`) | `1` | `1` if market quotes tax-inclusive prices (`UK`, `ES`, `DE`), `0` if tax-exclusive (`US`). |
+| `rounding_increment` | `float` | `0.05` | Active market rounding step. |
+| `net_price` | `float` | `8.95` | Current net (ex-tax) revenue of the meal package. |
+
+##### D. Supply Outage Variables (`supply_outage_rev_risk`)
+| Variable | Type | Example | Meaning |
+|---|---|---|---|
+| `weekly_units` | `int` | `12500` | Estimated weekly unit volume sold for this meal package. |
+| `net_price` | `float` | `8.95` | Current net (ex-tax) revenue per meal package. |
+| `is_critical` | `int` (`0`/`1`) | `0` | `1` if the missing ingredient blocks the meal (e.g., `potatoes`), `0` if removable/substitutable (e.g., `tomato`). |
+| `ingredient_cost` | `float` | `0.44` | Total cost of the disrupted ingredient inside one meal. |
+| `bundle_price` | `float` | `9.85` | Current market bundle price of the meal. |
+
+##### E. Allowed Math Operators & Safe Functions (All Equations)
+- **Arithmetic:** `+`, `-`, `*`, `/`, `//`, `%`, `**`
+- **Comparisons & Conditionals:** `<`, `<=`, `>`, `>=`, `==`, `!=`, `and`, `or`, `not`, `value_if_true if condition else value_if_false`
+- **Whitelisted Functions:**
+  - `min(a, b)` — minimum value
+  - `max(a, b)` — maximum value
+  - `abs(x)` — absolute value
+  - `round(x, digits)` — standard decimal rounding
+  - `round_inc(x, increment)` — rounds `x` to the nearest market increment (e.g., `0.05` in Spain)
+  - `floor(x)` — round down to integer
+  - `ceil(x)` — round up to integer
+
+#### 3. How to Add a Brand-New Equation to the App (2-Step Developer Guide)
+
+1. **Register the equation in [formula_manager.py](file:///c:/Repositorios/sas-mcp-http/formula_manager.py) inside `FACTORY_FORMULAS` (lines 27–95):**
+   ```python
+   "my_custom_equation": {
+       "label": "My Custom Margin Floor",
+       "description": "Enforces a minimum target price based on ingredient cost.",
+       "expression": "max(bundle_price, round_inc(ingredient_cost * 3.2, rounding_increment))",
+       "variables": ["bundle_price", "ingredient_cost", "rounding_increment"],
+       "sample_context": {"bundle_price": 9.89, "ingredient_cost": 3.10, "rounding_increment": 0.01},
+   }
+   ```
+2. **Call it where needed in [meal_pricing.py](file:///c:/Repositorios/sas-mcp-http/meal_pricing.py):**
+   - For meal pricing / item allocation: inside `decompose_meal()` (line 427)
+   - For tax calculations: inside `_compute_tax_split()` (line 413)
+   - For supply chain simulations: inside `simulate_supply_disruption()` (line 755)
+   ```python
+   val = self.formula_mgr.evaluate("my_custom_equation", {
+       "bundle_price": target_bundle,
+       "ingredient_cost": meal_ing_cost,
+       "rounding_increment": inc,
+   })
+   ```
+   Once registered in `FACTORY_FORMULAS`, the new equation **automatically appears** in the UI (`⚙️ Setup & Sources → Calculation Formulas`), supports live `🧪 Test Formula` dry-runs, and is tracked by **Version History & 1-Click Rollback**.
+
+---
+
 ## 3. What the AI Can Do Today vs. What It Cannot Do Yet
 
 ### ✅ What the AI CAN do today

@@ -13,6 +13,7 @@ Solves Jack's core workflow:
 import re
 from typing import Dict, List, Any, Optional, Tuple
 from market_skills import MarketRulesManager
+from formula_manager import FormulaManager
 
 
 # Market price multiplier for built-in demo catalog when no external market price is supplied
@@ -325,8 +326,9 @@ def _normalize_size(size: Optional[str], meal_text: str = "") -> str:
 class MealPricingEngine:
     """Decomposes meal packages into items and derives market-compliant prices."""
 
-    def __init__(self, market_mgr: Optional[MarketRulesManager] = None):
+    def __init__(self, market_mgr: Optional[MarketRulesManager] = None, formula_mgr: Optional[FormulaManager] = None):
         self.market_mgr = market_mgr or MarketRulesManager()
+        self.formula_mgr = formula_mgr or FormulaManager()
 
     def list_meal_packages(self, market_code: str = "US") -> List[Dict[str, Any]]:
         """Return available meal packages with market-scaled reference bundle prices."""
@@ -410,18 +412,22 @@ class MealPricingEngine:
             }
         return synth, "INFERRED_TEMPLATE"
 
-    def _compute_tax_split(self, price: float, tax_rate: float, tax_mode: str) -> Tuple[float, float, float]:
-        """Return (gross_price, net_price, tax_amount) rounded to 2 decimals."""
+    def _compute_tax_split(self, price: float, tax_rate: float, tax_mode: str, rounding_increment: float = 0.01) -> Tuple[float, float, float]:
+        """Return (gross_price, net_price, tax_amount) using active versioned formulas."""
+        ctx = {
+            "derived_price": float(price),
+            "tax_rate": float(tax_rate),
+            "rounding_increment": float(rounding_increment),
+        }
         if tax_mode == "inclusive":
             gross = round(price, 2)
-            net = round(gross / (1.0 + tax_rate), 2) if tax_rate > 0 else gross
+            net = round(self.formula_mgr.evaluate("tax_net_inclusive", ctx), 2)
             tax = round(gross - net, 2)
             return gross, net, tax
         else:
-            # Tax-exclusive: quoted menu price is pre-tax (net)
             net = round(price, 2)
-            tax = round(net * tax_rate, 2)
-            gross = round(net + tax, 2)
+            gross = round(self.formula_mgr.evaluate("tax_gross_exclusive", ctx), 2)
+            tax = round(gross - net, 2)
             return gross, net, tax
 
     def decompose_meal(
@@ -555,10 +561,23 @@ class MealPricingEngine:
                     for idx in range(len(resolved_items))
                 ]
         else:
-            # Default: proportional allocation by à la carte price
+            # Default: proportional allocation via active versioned formula
             raw_derived = [
-                _round_to_increment((i["alacarte_price"] / total_alacarte) * target_bundle, inc)
-                if total_alacarte > 0 else 0.0
+                round(
+                    self.formula_mgr.evaluate(
+                        "derived_proportional",
+                        {
+                            "alacarte_price": i["alacarte_price"],
+                            "total_alacarte": total_alacarte,
+                            "bundle_price": target_bundle,
+                            "qty": i["qty"],
+                            "tax_rate": tax_rate,
+                            "rounding_increment": inc,
+                            "item_count": len(resolved_items),
+                        },
+                    ),
+                    2,
+                )
                 for i in resolved_items
             ]
 
@@ -578,7 +597,7 @@ class MealPricingEngine:
 
         for idx, item in enumerate(resolved_items):
             derived_quoted = round(raw_derived[idx], 2)
-            gross, net, tax = self._compute_tax_split(derived_quoted, tax_rate, tax_mode)
+            gross, net, tax = self._compute_tax_split(derived_quoted, tax_rate, tax_mode, inc)
             total_gross = round(total_gross + gross, 2)
             total_net = round(total_net + net, 2)
             total_tax = round(total_tax + tax, 2)
@@ -625,6 +644,7 @@ class MealPricingEngine:
                 "allocation_method": method,
                 "rounding_increment": inc,
                 "residual_target_role": residual_role,
+                "formula_version": self.formula_mgr.get_active_version_id(),
             },
             "pricing_summary": {
                 "bundle_price": target_bundle,
@@ -857,23 +877,45 @@ class MealPricingEngine:
                 weekly_units = 12500 if "Big Mac" in meal["meal_name"] or "Quarter Pounder" in meal["meal_name"] else 7800
 
                 if scen == "outage":
+                    rev_risk = round(
+                        self.formula_mgr.evaluate(
+                            "supply_outage_rev_risk",
+                            {
+                                "weekly_units": weekly_units,
+                                "net_price": net_price,
+                                "is_critical": 1 if is_critical_outage else 0,
+                                "ingredient_cost": meal_ing_cost,
+                                "bundle_price": bundle_price,
+                            },
+                        ),
+                        2,
+                    )
                     if is_critical_outage:
                         critical_meal_count += 1
-                        rev_risk = round(weekly_units * net_price, 2)
                         severity = "HIGH (Unavailable without substitute)"
                         recommended_price = bundle_price
                     else:
-                        # Removable garnish (e.g. tomato): ~12% demand friction or small price credit
-                        rev_risk = round(weekly_units * net_price * 0.12, 2)
                         severity = "MEDIUM (Removable / Downgrade available)"
                         credit = _round_to_increment(meal_ing_cost * (1.0 + tax_rate if tax_mode == "inclusive" else 1.0), inc)
                         recommended_price = round(max(0.0, bundle_price - credit), 2)
                     total_weekly_rev_at_risk = round(total_weekly_rev_at_risk + rev_risk, 2)
                     margin_erosion_pct = round((meal_ing_cost / net_price) * 100.0, 2) if net_price > 0 else 0.0
                 else:
-                    # cost_shock: calculate exact pass-through needed in market's tax mode
-                    gross_uplift = meal_cost_delta * (1.0 + tax_rate) if tax_mode == "inclusive" else meal_cost_delta
-                    recommended_price = _round_to_increment(bundle_price + gross_uplift, inc)
+                    # cost_shock: calculate recommended price via active versioned formula
+                    recommended_price = round(
+                        self.formula_mgr.evaluate(
+                            "supply_cost_shock_price",
+                            {
+                                "bundle_price": bundle_price,
+                                "cost_delta": meal_cost_delta,
+                                "tax_rate": tax_rate,
+                                "is_tax_inclusive": 1 if tax_mode == "inclusive" else 0,
+                                "rounding_increment": inc,
+                                "net_price": net_price,
+                            },
+                        ),
+                        2,
+                    )
                     rev_risk = 0.0
                     weekly_hit = round(weekly_units * meal_cost_delta, 2)
                     total_weekly_cost_hit = round(total_weekly_cost_hit + weekly_hit, 2)
@@ -925,6 +967,7 @@ class MealPricingEngine:
             "category": ing_meta["category"],
             "scenario": scen,
             "cost_increase_pct": pct if scen == "cost_shock" else 0.0,
+            "formula_version": self.formula_mgr.get_active_version_id(),
             "markets_analyzed": target_markets,
             "market_reports": market_reports,
         }

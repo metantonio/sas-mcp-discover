@@ -1,0 +1,6 @@
+mcp[cli]>=2.3.0
+requests>=2.31.0
+httpx2>=2.13.0
+openpyxl>=3.1.0
+# Uncomment for live Google BigQuery connectivity on GKE (Workload Identity):
+# google-cloud-bigquery>=3.20.0
