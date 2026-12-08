@@ -87,4 +87,5 @@ echo ========================================================
 echo   BUILD SUCCESSFUL: dist\SASAgent.exe
 echo ========================================================
 echo.
+Compress-Archive -Path dist\SASAgent.exe, config.json, dist\markets, dist\skills -DestinationPath dist\SASAgent-v2.0-windows.zip -Force
 pause
