@@ -63,6 +63,14 @@ It is designed to bridge the gap between enterprise analytics platforms and ever
 - **Reversible PII Masking (DLP Vault)**: Masks emails (preserving domain consistency: `1@1.com`, `2@1.com`), SSN, DNI/NIE, US/ES phone numbers, ABA routing, bank accounts, IBANs, and credit cards before prompts reach cloud LLMs; unmasks locally for SAS Viya tool execution and human display.
 - **🍟 One-Click McDonald's Demo Mode (`demo_mcp.py`)**: Simulates a live SAS Viya Consumer Intelligence + BigQuery + Meal Pricing environment with zero setup.
 
+### 8. Safe Editable Calculation Formulas & 1-Click Version Rollback (`formula_manager.py`)
+- Customize core mathematical equations (proportional derivation, tax splits, supply cost shock pricing, outage revenue at risk) using safe Python math expressions (`min`, `max`, `abs`, `round`, `round_inc`, `floor`, `ceil`).
+- Includes live dry-run testing showing exact sample inputs + output, automatic versioned history (`formulas/versions.json`), and **1-click rollback** to any previous version or factory defaults.
+
+### 9. Standalone Cloud-Native MCP Server (`mcp_server.py` + `Dockerfile` + `k8s/gke-deployment.yaml`)
+- Deploy the entire Meal Pricing, Market Rules, Formula Versioning, Supply What-If, and Multi-Source engine as a **separate Remote MCP Server** (Streamable HTTP `/mcp`) on **Google Kubernetes Engine (GKE)**, Cloud Run, or Docker—**no desktop `.exe` approval required**.
+- Directly consumable from **SAS Viya CoPilot**, **Excel plugins / Power Query**, **Microsoft Copilot Studio**, and **Google Gemini**.
+
 ---
 
 ## 📂 Project Structure
@@ -70,7 +78,9 @@ It is designed to bridge the gap between enterprise analytics platforms and ever
 ```text
 sas-mcp-http/
 │
-├── app.py               # Modern Tkinter desktop UI (Sidebar + 4 Views + What-If Dialog)
+├── mcp_server.py        # Standalone headless Remote MCP Server (Streamable HTTP + GKE /health + Excel API)
+├── formula_manager.py   # Safe AST formula evaluator, dry-run tester & version history with rollback
+├── app.py               # Modern Tkinter desktop UI (Sidebar + 4 Views + What-If & Formula Editor)
 ├── ui_theme.py          # Flat design system (colors, typography, Card, KPICard, Sidebar)
 ├── meal_pricing.py      # Meal decomposition, market price derivation & supply disruption simulator
 ├── market_skills.py     # Editable Market Rules (markets/) & Agent Skills (skills/) engine
@@ -93,16 +103,70 @@ sas-mcp-http/
 │   ├── cross_source_pricing_audit.json
 │   ├── market_variance_analysis.json
 │   └── supply_chain_impact.json
+├── formulas/            # Versioned calculation equations (auto-created with v1 factory defaults)
+├── k8s/
+│   └── gke-deployment.yaml  # Kubernetes Deployment & Service manifest for Google Kubernetes Engine (GKE)
 │
-├── config.json          # Application, SAS Viya, BigQuery, Bridge & LLM configuration
-├── requirements.txt     # Python dependencies
-├── build.bat            # Automated venv setup & PyInstaller build script
-└── dist/                # Standalone executable output (SASAgent.exe + config + markets + skills)
+├── Dockerfile               # Lightweight Linux container for the standalone MCP server
+├── requirements-server.txt  # Minimal headless server dependencies (no Tkinter / PyInstaller)
+├── requirements.txt         # Full desktop + build dependencies
+├── config.json              # Desktop app, SAS Viya, BigQuery, Bridge & LLM configuration
+├── build.bat                # Automated Windows venv setup & PyInstaller .exe build script
+├── FUNCTIONAL_AND_TECHNICAL_GUIDE.md  # Full English guide (formulas, variables, flow diagram, roadmap)
+├── GUIA_FUNCIONAL_Y_TECNICA.md        # Full Spanish guide
+└── dist/                    # Standalone desktop executable output (SASAgent.exe + config + markets + skills)
 ```
 
 ---
 
-## 🛠️ Quick Start & Build
+## ☁️ Deployment Option 1 (Recommended): Standalone Remote MCP Server (No `.exe` Needed)
+
+If you want to avoid desktop `.exe` approvals and serve **SAS Viya CoPilot**, **Excel plugins / Power Query**, **Microsoft Copilot Studio**, or **Google Gemini** centrally, deploy [mcp_server.py](file:///c:/Repositorios/sas-mcp-http/mcp_server.py) as a **separate MCP server**.
+
+It exposes **11 MCP tools**, **3 MCP resources** (`market://{code}`, `skills://list`, `formulas://active`), **2 guided prompts**, and HTTP routes (`/health`, `/api/meal/decompose`, `/api/supply/simulate`) over **Streamable HTTP (`/mcp`)**.
+
+### A. Run Locally with Python (No Docker or Kubernetes Required)
+```powershell
+.\.venv\Scripts\python.exe mcp_server.py
+```
+- **MCP Endpoint (Streamable HTTP):** `http://127.0.0.1:8000/mcp`
+- **Health Check:** `http://127.0.0.1:8000/health`
+- **Excel Power Query Endpoints:**
+  - `http://127.0.0.1:8000/api/meal/decompose?meal=Big+Mac+Meal&market=ES`
+  - `http://127.0.0.1:8000/api/supply/simulate?ingredient=tomato&market=ES&scenario=outage`
+
+*(Customize via environment variables: `MCP_HOST`, `MCP_PORT`, `MCP_TRANSPORT` [`streamable-http` | `sse` | `stdio`], `MCP_STATELESS=true`, `DEFAULT_MARKET=US`, `GOOGLE_CLOUD_PROJECT`.)*
+
+### B. Run Locally with Docker
+```powershell
+docker build -t meal-pricing-mcp:2.0.0 .
+docker run -p 8000:8000 meal-pricing-mcp:2.0.0
+```
+Test it immediately at `http://127.0.0.1:8000/health` and `http://127.0.0.1:8000/mcp`.
+
+### C. Deploy to Google Kubernetes Engine (GKE)
+1. **Authenticate and point `kubectl` to your GKE cluster** *(skipping this step causes `kubectl` to fail trying to reach `localhost:8080`)*:
+   ```powershell
+   gcloud auth login
+   gcloud container clusters get-credentials <CLUSTER_NAME> --region <REGION> --project <PROJECT_ID>
+   kubectl cluster-info
+   ```
+2. **Build and push the image to Google Artifact Registry**:
+   ```powershell
+   docker build -t <REGION>-docker.pkg.dev/<PROJECT_ID>/<REPO>/meal-pricing-mcp:2.0.0 .
+   docker push <REGION>-docker.pkg.dev/<PROJECT_ID>/<REPO>/meal-pricing-mcp:2.0.0
+   ```
+3. **Update `image:`** in [k8s/gke-deployment.yaml](file:///c:/Repositorios/sas-mcp-http/k8s/gke-deployment.yaml) (and optionally uncomment `serviceAccountName` + `GOOGLE_CLOUD_PROJECT` for live BigQuery Workload Identity).
+4. **Apply the Kubernetes manifest**:
+   ```powershell
+   kubectl apply -f k8s/gke-deployment.yaml
+   kubectl get pods -l app=meal-pricing-mcp
+   ```
+5. **Connect clients**: Register `https://<your-gke-ingress-host>/mcp` as an additional MCP server in **SAS Viya CoPilot**, **Microsoft Copilot Studio**, **Google Gemini**, or your **Excel plugin**.
+
+---
+
+## 🛠️ Deployment Option 2: Desktop App (`app.py` / `SASAgent.exe`)
 
 ### Option A: One-Click Build (`build.bat`)
 On Windows, run [build.bat](file:///c:/Repositorios/sas-mcp-http/build.bat):
