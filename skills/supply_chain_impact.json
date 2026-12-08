@@ -1,0 +1,20 @@
+{
+  "skill_id": "supply_chain_impact",
+  "name": "Supply Chain Disruption & Ingredient Cost Shock Analysis",
+  "version": "1.0",
+  "enabled": true,
+  "description": "Simulates how an ingredient supply shortage (outage) or cost inflation shock (e.g., tomato shortage or +40% potato cost) impacts affected SKUs, meal packages, net margins, and recommended bundle prices across one or all markets.",
+  "applicable_markets": ["ALL"],
+  "required_tools": [
+    "simulate_supply_disruption",
+    "get_market_rules",
+    "compare_market_pricing"
+  ],
+  "instructions": [
+    "1. When the user asks how a supply issue, stockout, or price spike in an ingredient (e.g., tomato, potatoes, beef_patty, eggs, cheese, lettuce, chicken_fillet) affects a market or menu, call `simulate_supply_disruption`.",
+    "2. Use `scenario='outage'` for supply failures/shortages and `scenario='cost_shock'` with `cost_increase_pct` for supplier price increases.",
+    "3. Set `compare_all_markets=true` if the user wants to compare impact across US, UK, ES, and DE.",
+    "4. Clearly distinguish between removable/substitutable ingredients (e.g., tomato on Deluxe sandwiches -> serve without tomato or downgrade to standard SKU) and critical ingredients (e.g., potatoes -> fries unavailable).",
+    "5. Report affected meal packages, revenue at risk, cost delta, net margin erosion (accounting for market tax mode: inclusive vs exclusive), and recommended pricing or operational mitigations."
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "skill_id": "cross_source_pricing_audit",
+  "name": "Cross-Source Data & Menu Audit (Viya + BigQuery + Excel)",
+  "version": "1.0",
+  "enabled": true,
+  "description": "Queries and reconciles menu catalogs, meal packages, and analytics across SAS Viya MCP, Google BigQuery, and local Excel workbooks using a unified data schema.",
+  "applicable_markets": ["ALL"],
+  "required_tools": [
+    "list_data_sources",
+    "query_data_source",
+    "get_market_rules"
+  ],
+  "instructions": [
+    "1. Use `list_data_sources` to inspect which enterprise sources (SAS Viya MCP, BigQuery, Excel/CSV) are currently available.",
+    "2. Because schemas share a common structure across sources while table names and rules vary by market, resolve market-specific mappings via `get_market_rules`.",
+    "3. Query the relevant source(s) via `query_data_source` and highlight any price discrepancies, missing SKUs, or tax-mode mismatches between sources.",
+    "4. Summarize findings for management in plain business language with actionable recommendations."
+  ]
+}

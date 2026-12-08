@@ -39,7 +39,17 @@ In typical SAS Viya enterprise environments, powerful predictive models, decisio
   - Dynamically builds forms based on JSON Schema properties (strings, integers, floats, booleans, arrays, objects).
   - Scrollable view supporting tools with extensive parameter lists.
 - **AI Agent Chat Assistant & DLP Privacy Protection**:
-  - Natural language conversational tab powered by your choice of LLM: **Ollama**, **llama.cpp**, **OpenAI**, or **Anthropic Claude**.
+  - Natural language conversational tab powered by your choice of LLM: **Google Gemini**, **OpenAI**, **Azure OpenAI / Microsoft Copilot**, **Anthropic Claude**, **Ollama**, or **llama.cpp**.
+  - **Market-Aware Skills Engine (`markets/*.json` & `skills/*.json`)**:
+    - Dynamically injects active market business rules (currency, tax-inclusive vs. tax-exclusive policy, pricing derivation method, rounding increment, Viya/BigQuery table mappings) and modular agent skills into the LLM system prompt.
+- **🍔 Meal Package Decomposition & Price Derivation (`meal_pricing.py`)**:
+  - Breaks down meal packages/combos into constituent menu items (main entrée, side, beverage, sauces/extras) with size upgrades (`Regular`, `Medium`, `Large`).
+  - Supports market-specific price derivation rules (`proportional`, `fixed_side_drink`, `discount_cap`), gross/net/tax splits, and exact `0.00` variance reconciliation.
+  - **Excel Self-Service Workflow (`excel_bridge.py`)**:
+    - Create sample `.xlsx` templates, import meal tables from `.xlsx`/`.csv`, and export executive `.xlsx` workbooks with live Excel formulas (`Executive_Summary`, `Item_Breakdown`, `Market_Rules_Applied`).
+- **🗄️ Multi-Source Data Connectors (`data_sources.py`) & Local Excel/Copilot/Gemini Bridge**:
+  - Unified analytical schema across **SAS Viya (MCP)**, **Google BigQuery** (live SDK or simulated demo mode), and **Local Excel/CSV** files.
+  - Built-in **Local HTTP + OpenAPI 3.0 Bridge** (`http://127.0.0.1:8788`, `/openapi.json`) so Microsoft Excel (Power Query / Office Scripts / Python in Excel), Microsoft Copilot Studio, and Google Gemini can invoke the exact same skills and Viya MCP tools directly.
   - **Reversible PII Masking (DLP Vault)**:
     - Automatically masks sensitive data before prompts reach cloud LLMs:
       - Emails preserve domain consistency (`1@1.com`, `2@1.com` for same domain, `3@2.com` for new domains).

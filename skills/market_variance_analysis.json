@@ -1,0 +1,17 @@
+{
+  "skill_id": "market_variance_analysis",
+  "name": "Multi-Market Pricing & Discount Variance Analysis",
+  "version": "1.0",
+  "enabled": true,
+  "description": "Compares how the same meal package decomposes and derives item prices across different markets (US, UK, ES, DE), highlighting rule differences (proportional vs fixed_side_drink vs discount_cap) and tax impact.",
+  "applicable_markets": ["ALL"],
+  "required_tools": [
+    "compare_market_pricing",
+    "get_market_rules"
+  ],
+  "instructions": [
+    "1. Call `compare_market_pricing` for the requested meal package across the specified markets.",
+    "2. Explain clearly WHY derived item prices differ across markets: allocation method (proportional vs fixed_side_drink vs discount_cap), tax mode (inclusive vs exclusive), tax rate, and rounding increment.",
+    "3. Flag any component where effective discount exceeds 30% or where net margin could be impacted."
+  ]
+}

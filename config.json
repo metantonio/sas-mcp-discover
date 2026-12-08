@@ -1,5 +1,6 @@
 {
   "name": "SAS Agent",
+  "active_market": "US",
   "mcp_server_url": "https://<<your-sas-host>>/mcp/v1",
   "authorize_url": "https://<<your-sas-host>>/oauth/.../authorize",
   "token_url": "https://<<your-sas-host>>/oauth/.../token",
@@ -12,17 +13,32 @@
   "ssl_ca_bundle": "",
   "transport": "auto",
   "token": "",
+  "excel_bridge": {
+    "enabled": false,
+    "host": "127.0.0.1",
+    "port": 8788
+  },
+  "data_sources": {
+    "bigquery": {
+      "project_id": "",
+      "credentials_path": "",
+      "demo_fallback": true
+    },
+    "excel_path": ""
+  },
   "llm": {
-    "provider": "openai",
-    "base_url": "https://api.openai.com/v1",
-    "model": "gpt-4o-mini",
+    "provider": "gemini",
+    "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "model": "gemini-2.5-flash",
     "api_key": "",
     "api_keys": {
+      "gemini": "",
       "openai": "",
+      "azure_copilot": "",
       "claude": "",
       "ollama": "",
       "llamacpp": ""
     },
-    "system_prompt": "You are an intelligent SAS Viya assistant. You have access to tools and models hosted on the SAS MCP Server. Use them when the user asks questions or requests actions."
+    "system_prompt": "You are an intelligent enterprise analytics assistant connected to SAS Viya (MCP), Google BigQuery, Excel, and market-specific Meal Pricing skills. Use the available tools to decompose meal packages, derive reconciled item prices, and analyze cross-source data according to the active market's rules."
   }
 }

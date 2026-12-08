@@ -1,0 +1,44 @@
+{
+  "market_code": "US",
+  "market_name": "United States",
+  "currency": "USD",
+  "currency_symbol": "$",
+  "tax_mode": "exclusive",
+  "tax_rate": 0.0825,
+  "default_allocation_method": "proportional",
+  "rounding_increment": 0.01,
+  "residual_target_role": "main",
+  "size_upcharges": {
+    "Regular": 0.0,
+    "Medium": 0.0,
+    "Large": 0.90
+  },
+  "fixed_bundle_prices": {
+    "side": 2.49,
+    "beverage": 1.49,
+    "sauce": 0.0
+  },
+  "discount_caps": {
+    "main": 0.35,
+    "side": 0.30,
+    "beverage": 0.25,
+    "sauce": 1.0
+  },
+  "data_source_mappings": {
+    "viya": {
+      "caslib": "MCD_US_ANALYTICS",
+      "menu_table": "US_MENU_CATALOG",
+      "meal_table": "US_MEAL_PACKAGES"
+    },
+    "bigquery": {
+      "dataset": "mcd_us_pricing",
+      "menu_table": "dim_menu_items_us",
+      "meal_table": "fact_meal_packages_us"
+    }
+  },
+  "business_notes": [
+    "US menu prices are quoted tax-exclusive; sales tax varies by state (default 8.25% blended).",
+    "Meal bundle discounts are allocated proportionally to à la carte prices.",
+    "Rounding residuals are absorbed by the main entrée to guarantee exact bundle reconciliation."
+  ]
+}

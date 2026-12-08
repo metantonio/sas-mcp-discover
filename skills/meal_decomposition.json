@@ -1,0 +1,19 @@
+{
+  "skill_id": "meal_decomposition",
+  "name": "Meal Package Decomposition & Price Derivation",
+  "version": "1.0",
+  "enabled": true,
+  "description": "Breaks down any meal package or combo into its constituent menu items (main, side, beverage, sauces) and derives exact, reconciled item prices using the active market's pricing and tax rules.",
+  "applicable_markets": ["ALL"],
+  "required_tools": [
+    "decompose_meal_package",
+    "get_market_rules",
+    "query_data_source"
+  ],
+  "instructions": [
+    "1. Always verify the target market code (e.g., US, UK, ES, DE) and check its active pricing rules via `get_market_rules` before deriving prices.",
+    "2. Use `decompose_meal_package` to break the meal into its component SKUs (main, side, beverage, extras) and calculate derived gross/net prices, tax, and discount percentages.",
+    "3. Confirm that `reconciliation.status` is `PASS` and `reconciliation.variance` is 0.00 so component prices sum exactly to the meal bundle price.",
+    "4. Present results in a clear tabular breakdown showing: Item, Role, À La Carte Price, Derived Gross, Derived Net, Tax, Discount %, and total reconciliation."
+  ]
+}

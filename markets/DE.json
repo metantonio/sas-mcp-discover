@@ -1,0 +1,44 @@
+{
+  "market_code": "DE",
+  "market_name": "Germany",
+  "currency": "EUR",
+  "currency_symbol": "€",
+  "tax_mode": "inclusive",
+  "tax_rate": 0.19,
+  "default_allocation_method": "discount_cap",
+  "rounding_increment": 0.01,
+  "residual_target_role": "main",
+  "size_upcharges": {
+    "Regular": 0.0,
+    "Medium": 0.0,
+    "Large": 0.90
+  },
+  "fixed_bundle_prices": {
+    "side": 2.20,
+    "beverage": 1.70,
+    "sauce": 0.0
+  },
+  "discount_caps": {
+    "main": 0.35,
+    "side": 0.25,
+    "beverage": 0.15,
+    "sauce": 1.0
+  },
+  "data_source_mappings": {
+    "viya": {
+      "caslib": "MCD_DE_ANALYTICS",
+      "menu_table": "DE_MENU_CATALOG",
+      "meal_table": "DE_MEAL_PACKAGES"
+    },
+    "bigquery": {
+      "dataset": "mcd_de_pricing",
+      "menu_table": "dim_menu_items_de",
+      "meal_table": "fact_meal_packages_de"
+    }
+  },
+  "business_notes": [
+    "Germany dine-in pricing is MwSt-inclusive at 19% (7% takeaway handled via overrides).",
+    "Default German market rule caps beverage discount at 15% and side discount at 25%, allocating remaining bundle discount to the main entrée.",
+    "Exact cent-level reconciliation is enforced."
+  ]
+}

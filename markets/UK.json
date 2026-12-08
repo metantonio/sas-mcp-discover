@@ -1,0 +1,44 @@
+{
+  "market_code": "UK",
+  "market_name": "United Kingdom",
+  "currency": "GBP",
+  "currency_symbol": "£",
+  "tax_mode": "inclusive",
+  "tax_rate": 0.20,
+  "default_allocation_method": "proportional",
+  "rounding_increment": 0.01,
+  "residual_target_role": "main",
+  "size_upcharges": {
+    "Regular": 0.0,
+    "Medium": 0.0,
+    "Large": 0.80
+  },
+  "fixed_bundle_prices": {
+    "side": 1.79,
+    "beverage": 1.29,
+    "sauce": 0.0
+  },
+  "discount_caps": {
+    "main": 0.30,
+    "side": 0.25,
+    "beverage": 0.20,
+    "sauce": 1.0
+  },
+  "data_source_mappings": {
+    "viya": {
+      "caslib": "MCD_UK_ANALYTICS",
+      "menu_table": "UK_MENU_CATALOG",
+      "meal_table": "UK_MEAL_PACKAGES"
+    },
+    "bigquery": {
+      "dataset": "mcd_uk_pricing",
+      "menu_table": "dim_menu_items_uk",
+      "meal_table": "fact_meal_packages_uk"
+    }
+  },
+  "business_notes": [
+    "UK menu prices are VAT-inclusive (20% standard VAT for hot food & beverages).",
+    "Derived gross prices are allocated proportionally; net prices are computed by backing out 20% VAT.",
+    "Rounding residuals are applied to the main entrée."
+  ]
+}

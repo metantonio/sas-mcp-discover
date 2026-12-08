@@ -1,0 +1,44 @@
+{
+  "market_code": "ES",
+  "market_name": "Spain",
+  "currency": "EUR",
+  "currency_symbol": "€",
+  "tax_mode": "inclusive",
+  "tax_rate": 0.10,
+  "default_allocation_method": "fixed_side_drink",
+  "rounding_increment": 0.05,
+  "residual_target_role": "main",
+  "size_upcharges": {
+    "Regular": 0.0,
+    "Medium": 0.0,
+    "Large": 0.95
+  },
+  "fixed_bundle_prices": {
+    "side": 2.10,
+    "beverage": 1.60,
+    "sauce": 0.0
+  },
+  "discount_caps": {
+    "main": 0.40,
+    "side": 0.30,
+    "beverage": 0.20,
+    "sauce": 1.0
+  },
+  "data_source_mappings": {
+    "viya": {
+      "caslib": "MCD_ES_ANALYTICS",
+      "menu_table": "ES_MENU_CATALOG",
+      "meal_table": "ES_MEAL_PACKAGES"
+    },
+    "bigquery": {
+      "dataset": "mcd_es_pricing",
+      "menu_table": "dim_menu_items_es",
+      "meal_table": "fact_meal_packages_es"
+    }
+  },
+  "business_notes": [
+    "Spain hospitality pricing is IVA-inclusive at the 10% reduced hospitality rate.",
+    "Default Spanish market rule assigns fixed bundle prices to side and beverage, with the main entrée absorbing the residual.",
+    "Derived component prices round to €0.05 increments, with residual reconciliation on the main item."
+  ]
+}

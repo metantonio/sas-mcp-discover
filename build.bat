@@ -70,6 +70,18 @@ if exist config.json (
     echo Configuration file copied to dist\config.json.
 )
 
+if exist markets (
+    if not exist dist\markets mkdir dist\markets
+    xcopy /e /i /y markets dist\markets >nul
+    echo Market rule profiles copied to dist\markets\.
+)
+
+if exist skills (
+    if not exist dist\skills mkdir dist\skills
+    xcopy /e /i /y skills dist\skills >nul
+    echo Agent skills copied to dist\skills\.
+)
+
 echo.
 echo ========================================================
 echo   BUILD SUCCESSFUL: dist\SASAgent.exe
